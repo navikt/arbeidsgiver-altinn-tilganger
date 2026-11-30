@@ -15,7 +15,7 @@
         <kotlin.compiler.incremental>false</kotlin.compiler.incremental>
         <kotlin.code.style>official</kotlin.code.style>
 
-        <ktor_version>3.6.1</ktor_version>
+        <ktor_version>3.6.2</ktor_version>
         <kotlin_version>2.4.21</kotlin_version>
         <kotlinx_coroutines_version>1.11.0</kotlinx_coroutines_version>
     </properties>
