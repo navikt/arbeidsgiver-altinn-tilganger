@@ -2,6 +2,7 @@ package no.nav.fager.texas
 
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
+import io.ktor.client.plugins.HttpRequestTimeoutException
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.ResponseException
 import io.ktor.client.plugins.api.createClientPlugin
@@ -33,6 +34,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import no.nav.fager.infrastruktur.Principal
 import no.nav.fager.infrastruktur.coRecord
 import no.nav.fager.infrastruktur.defaultHttpClient
+import no.nav.fager.infrastruktur.erForbigåendeNettverksfeil
 import no.nav.fager.infrastruktur.logger
 import no.nav.fager.infrastruktur.rethrowIfCancellation
 import no.nav.fager.infrastruktur.withTimer
@@ -128,7 +130,16 @@ class AuthClient(
 ) {
 
     private val httpClient: HttpClient = defaultHttpClient(
-        customizeRetry = { retryOnServerErrors(0) },
+        customizeRetry = {
+            // Texas har alt retryet mot IdP når den svarer 5xx. maxRetries deles i Ktor mellom
+            // 5xx- og unntaks-retry, så retryOnServerErrors(0) ville også skrudd av nettverks-retry.
+            retryIf { _, _ -> false }
+            retryOnExceptionIf(maxRetries = 1) { _, cause ->
+                generateSequence(cause) { it.cause }.any {
+                    it.erForbigåendeNettverksfeil() || it is HttpRequestTimeoutException
+                }
+            }
+        },
     ) {
         install(HttpTimeout) {
             requestTimeoutMillis = timeoutMillis

@@ -76,19 +76,7 @@ class LogConfig : ContextAwareBase(), Configurator {
                         ch.qos.logback.core.util.Duration.buildByMinutes(5.0)      // keep socket warm
                     // --- end hardening ---
 
-                    this.encoder = LogstashEncoder().setup(lc) {
-                        this.customFields = """{
-                        |"google_cloud_project":"${System.getenv("GOOGLE_CLOUD_PROJECT")}",
-                        |"nais_namespace_name":"${System.getenv("NAIS_NAMESPACE")}",
-                        |"nais_pod_name":"${System.getenv("NAIS_POD_NAME")}",
-                        |"nais_container_name":"${System.getenv("NAIS_APP_NAME")}"
-                        |}""".trimMargin()
-                        this.isIncludeContext = false
-                        addProvider(LoggingEventPatternJsonProvider().apply {
-                            this.pattern =
-                                """{"message":"%replace(%message){'^(.{125000}).+$', '$1...truncated'}"}"""
-                        })
-                    }
+                    this.encoder = teamLogsEncoder(lc)
                     addFilter(object : Filter<ILoggingEvent>() {
                         override fun decide(event: ILoggingEvent) = when {
                             (event.markerList ?: emptyList()).contains(TEAM_LOG_MARKER) -> FilterReply.ACCEPT
@@ -102,6 +90,23 @@ class LogConfig : ContextAwareBase(), Configurator {
 
         return ExecutionStatus.DO_NOT_INVOKE_NEXT_IF_ANY
     }
+}
+
+internal fun teamLogsEncoder(lc: LoggerContext): LogstashEncoder = LogstashEncoder().setup(lc) {
+    this.customFields = """{
+    |"google_cloud_project":"${System.getenv("GOOGLE_CLOUD_PROJECT")}",
+    |"nais_namespace_name":"${System.getenv("NAIS_NAMESPACE")}",
+    |"nais_pod_name":"${System.getenv("NAIS_POD_NAME")}",
+    |"nais_container_name":"${System.getenv("NAIS_APP_NAME")}"
+    |}""".trimMargin()
+    this.isIncludeContext = false
+    // Standardfeltet ville sendt hele meldingen i tillegg til den kuttede under.
+    fieldNames.message = "[ignore]"
+    // (?s): Ktor-logger av request og response har linjeskift, og uten DOTALL kuttes de ikke.
+    addProvider(LoggingEventPatternJsonProvider().apply {
+        this.pattern =
+            """{"message":"%replace(%message){'(?s)^(.{125000}).+$', '$1...truncated'}"}"""
+    })
 }
 
 private fun <T> T.setup(context: LoggerContext, body: T.() -> Unit = {}): T
