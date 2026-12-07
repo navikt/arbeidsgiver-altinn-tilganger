@@ -1,10 +1,15 @@
 package no.nav.fager.infrastruktur
 
+import ch.qos.logback.classic.Level
+import ch.qos.logback.classic.LoggerContext
+import ch.qos.logback.classic.spi.LoggingEvent
 import org.junit.jupiter.api.assertDoesNotThrow
+import org.slf4j.LoggerFactory
 import org.slf4j.MDC
 import java.io.ByteArrayOutputStream
 import java.io.PrintStream
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -57,6 +62,19 @@ class TeamLogTest {
         }
     }
 
+    @Test
+    fun `team logs kutter lange meldinger med linjeskift og sender message én gang`() {
+        val lc = LoggerFactory.getILoggerFactory() as LoggerContext
+        val melding = "RESPONSE: 200 OK\nBODY START\n" + "a".repeat(300_000) + "\nBODY END"
+        val event = LoggingEvent("x", lc.getLogger("x"), Level.INFO, melding, null, null)
+
+        val json = String(teamLogsEncoder(lc).encode(event))
+
+        assertEquals(1, Regex("\"message\":").findAll(json).count())
+        assertTrue(json.contains("RESPONSE: 200 OK"))
+        assertTrue(json.contains("...truncated"))
+        assertTrue(json.length < 130_000, "forventet kuttet melding, fikk ${json.length} tegn")
+    }
 }
 
 private fun captureStdout(block: () -> Unit): String {
