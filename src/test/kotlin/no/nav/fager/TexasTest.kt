@@ -103,6 +103,28 @@ class TexasTest {
     }
 
     @Test
+    fun `AuthClient retryer én gang ved timeout mot texas`() = testWithFakeApi { fakeTexas ->
+        val calls = java.util.concurrent.atomic.AtomicInteger(0)
+        val timeoutMs = 200L
+        fakeTexas.stubs[HttpMethod.Post to "/token"] = {
+            if (calls.incrementAndGet() == 1) kotlinx.coroutines.delay((timeoutMs * 5).milliseconds)
+            call.respondText(
+                //language=json
+                """{"access_token": "sent", "expires_in": 3600}""",
+                ContentType.Application.Json,
+            )
+        }
+
+        val texasAuthConfig = TexasAuthConfig.fake(fakeTexas)
+        val authClient = AuthClient(texasAuthConfig, IdentityProvider.MASKINPORTEN, timeoutMs)
+
+        val response = authClient.token("1234")
+
+        assertEquals(2, calls.get(), "timeout mot texas skal gi 1 forsøk + 1 retry")
+        assertTrue(response is TokenResponse.Success, "forventet token etter retry, fikk $response")
+    }
+
+    @Test
     fun `AuthClient har request-timeout mot texas`() = testWithFakeApi { fakeTexas ->
         // Høy nok timeout til at connect mot localhost rekker å gå gjennom, også i CI.
         val timeoutMs = 200L

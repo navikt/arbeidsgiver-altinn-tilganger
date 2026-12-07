@@ -30,19 +30,7 @@ fun defaultHttpClient(
 
     install(HttpRequestRetry) {
         retryOnServerErrors(3)
-        retryOnExceptionIf(3) { _, cause ->
-            when (cause) {
-                is SocketTimeoutException,
-                is ConnectTimeoutException,
-                is ConnectException,
-                is EOFException,
-                is SSLHandshakeException,
-                is ClosedReceiveChannelException,
-                    -> true
-
-                else -> false
-            }
-        }
+        retryOnExceptionIf(3) { _, cause -> cause.erForbigåendeNettverksfeil() }
 
         delayMillis { 250L }
 
@@ -67,6 +55,18 @@ fun defaultHttpClient(
     }
 
     configure()
+}
+
+fun Throwable.erForbigåendeNettverksfeil() = when (this) {
+    is SocketTimeoutException,
+    is ConnectTimeoutException,
+    is ConnectException,
+    is EOFException,
+    is SSLHandshakeException,
+    is ClosedReceiveChannelException,
+        -> true
+
+    else -> false
 }
 
 val httpClientTaggedTimerTimer = ConcurrentHashMap<String, Timer>()
