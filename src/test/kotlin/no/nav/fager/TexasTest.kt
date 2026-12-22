@@ -22,7 +22,6 @@ import java.util.concurrent.atomic.AtomicReference
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFails
-import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
@@ -146,6 +145,63 @@ class TexasTest {
             e is io.ktor.client.plugins.HttpRequestTimeoutException
                     || e is java.net.SocketTimeoutException
                     || e is io.ktor.client.network.sockets.ConnectTimeoutException,
+            "forventet timeout, fikk $e",
+        )
+    }
+
+    @Test
+    fun `introspect tåler lengre svartid enn token-kall`() = testWithFakeApi { fakeTexas ->
+        val calls = java.util.concurrent.atomic.AtomicInteger(0)
+        val timeoutMs = 200L
+        fakeTexas.stubs[HttpMethod.Post to "/introspect"] = {
+            calls.incrementAndGet()
+            // Simulerer at texas henter JWKS fra IdP før den svarer
+            kotlinx.coroutines.delay((timeoutMs * 3).milliseconds)
+            call.respondText(
+                //language=json
+                """{"active": true}""",
+                ContentType.Application.Json,
+            )
+        }
+
+        val texasAuthConfig = TexasAuthConfig.fake(fakeTexas)
+        val authClient = AuthClient(
+            texasAuthConfig,
+            IdentityProvider.TOKEN_X,
+            timeoutMillis = timeoutMs,
+            introspectTimeoutMillis = timeoutMs * 10,
+        )
+
+        val response = authClient.introspect("token")
+
+        assertTrue(response.active)
+        assertEquals(1, calls.get(), "introspect skal ikke ha timet ut og retryet")
+    }
+
+    @Test
+    fun `introspect har egen timeout mot texas`() = testWithFakeApi { fakeTexas ->
+        val timeoutMs = 200L
+        fakeTexas.stubs[HttpMethod.Post to "/introspect"] = {
+            kotlinx.coroutines.delay((timeoutMs * 5).milliseconds)
+            call.respondText(
+                //language=json
+                """{"active": true}""",
+                ContentType.Application.Json,
+            )
+        }
+
+        val texasAuthConfig = TexasAuthConfig.fake(fakeTexas)
+        val authClient = AuthClient(
+            texasAuthConfig,
+            IdentityProvider.TOKEN_X,
+            timeoutMillis = timeoutMs * 10,
+            introspectTimeoutMillis = timeoutMs,
+        )
+
+        val e = assertFails { authClient.introspect("token") }
+        assertTrue(
+            e is io.ktor.client.plugins.HttpRequestTimeoutException
+                    || e is java.net.SocketTimeoutException,
             "forventet timeout, fikk $e",
         )
     }
