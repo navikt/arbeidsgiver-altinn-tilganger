@@ -6,6 +6,7 @@ import io.ktor.client.plugins.HttpRequestTimeoutException
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.ResponseException
 import io.ktor.client.plugins.api.createClientPlugin
+import io.ktor.client.plugins.timeout
 import io.ktor.client.request.bearerAuth
 import io.ktor.client.request.forms.submitForm
 import io.ktor.http.HttpStatusCode
@@ -126,7 +127,10 @@ data class TexasAuthConfig(
 class AuthClient(
     private val config: TexasAuthConfig,
     private val provider: IdentityProvider,
-    private val timeoutMillis: Long = 1_000
+    private val timeoutMillis: Long = 1_000,
+    // Texas henter JWKS synkront i introspect-kallet når nøklene er eldre enn 1 time
+    // eller kid er ukjent, så introspect må tåle en rundtur mot IdP.
+    private val introspectTimeoutMillis: Long = 5_000,
 ) {
 
     private val httpClient: HttpClient = defaultHttpClient(
@@ -175,7 +179,12 @@ class AuthClient(
         httpClient.submitForm(config.tokenIntrospectionEndpoint, parameters {
             set("token", accessToken)
             set("identity_provider", provider.alias)
-        }).body<TokenIntrospectionResponse>()
+        }) {
+            timeout {
+                requestTimeoutMillis = introspectTimeoutMillis
+                socketTimeoutMillis = introspectTimeoutMillis
+            }
+        }.body<TokenIntrospectionResponse>()
     }
 }
 
