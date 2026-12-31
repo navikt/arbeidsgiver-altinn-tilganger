@@ -14,6 +14,9 @@ updates:
     ignore:
       - dependency-name: "*"
         update-types: ["version-update:semver-major"]
+      # Midlertidig: CodeQL støtter kun Kotlin < 2.4.30. Fjernes når støtten kommer.
+      - dependency-name: "org.jetbrains.kotlin:*"
+        versions: ["[2.4.30,)"]
     groups:
       maven:
         patterns: ["*"]
